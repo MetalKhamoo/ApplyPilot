@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.automation import AutomationSetting, SourceIntegration
-from app.models.job import Company, CompanyWatchlist, Job, JobSkill
+from app.models.job import Company, CompanyWatchlist, Job, JobMatch, JobSkill
 from app.models.profile import CandidateProfile
 from app.models.user import User
 from app.schemas.discovery import (
@@ -574,6 +574,22 @@ def run_discovery(
     setting.search_history = history[:30]
     db.commit()
 
+    # Automatically score newly discovered jobs for this user (non-fatal)
+    if total_new > 0:
+        try:
+            from app.services.matching_engine import score_jobs_for_user
+
+            recent_jobs = db.scalars(
+                select(Job)
+                .where(Job.is_active.is_(True), Job.expired_at.is_(None), Job.is_duplicate.is_(False))
+                .order_by(Job.date_discovered.desc())
+                .limit(min(total_new + 10, 100))
+            ).all()
+            if recent_jobs:
+                score_jobs_for_user(db, user, jobs=recent_jobs, force=False)
+        except Exception:
+            pass
+
     return DiscoverResponse(
         total_new=total_new,
         total_updated=total_updated,
@@ -586,7 +602,7 @@ def run_discovery(
 
 # ---------------------------------------------------------------- query jobs & companies
 
-def _to_job_summary(job: Job, relevant: bool) -> JobSummaryOut:
+def _to_job_summary(job: Job, relevant: bool, match: JobMatch | None = None) -> JobSummaryOut:
     return JobSummaryOut(
         id=job.id,
         company_id=job.company_id,
@@ -612,6 +628,9 @@ def _to_job_summary(job: Job, relevant: bool) -> JobSummaryOut:
         is_duplicate=job.is_duplicate,
         duplicate_of_job_id=job.duplicate_of_job_id,
         is_relevant=relevant,
+        match_score=match.overall_score if match else None,
+        match_class=match.match_class if match else None,
+        scoring_mode=match.scoring_mode if match else None,
     )
 
 
@@ -665,10 +684,25 @@ def list_jobs(
     total = len(evaluated)
     page = evaluated[offset : offset + limit]
 
+    page_ids = [j.id for j, _ in page]
+    matches_by_job = (
+        {
+            m.job_id: m
+            for m in db.scalars(
+                select(JobMatch).where(
+                    JobMatch.user_id == user.id,
+                    JobMatch.job_id.in_(page_ids),
+                )
+            )
+        }
+        if page_ids
+        else {}
+    )
+
     setting = _get_or_create_automation_setting(db, user)
     history = [SearchHistoryItem.model_validate(item) for item in (setting.search_history or [])[:10]]
     return JobsListOut(
-        items=[_to_job_summary(j, rel) for j, rel in page],
+        items=[_to_job_summary(j, rel, matches_by_job.get(j.id)) for j, rel in page],
         total=total,
         limit=limit,
         offset=offset,
@@ -682,7 +716,10 @@ def get_job_detail(db: Session, user: User, job_id: Any) -> JobDetailOut | None:
     if job is None:
         return None
     profile = get_or_create_profile(db, user)
-    summary = _to_job_summary(job, is_job_relevant(job, profile))
+    match = db.scalar(
+        select(JobMatch).where(JobMatch.user_id == user.id, JobMatch.job_id == job.id)
+    )
+    summary = _to_job_summary(job, is_job_relevant(job, profile), match)
     return JobDetailOut(**summary.model_dump(), description=job.description)
 
 

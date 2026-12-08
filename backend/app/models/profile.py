@@ -56,6 +56,9 @@ class CandidateProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
     )
     is_seeded: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    embedding: Mapped[Optional[list[float]]] = mapped_column(JSONB, nullable=True)
+    embedding_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    embedding_model: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
 
     user: Mapped["User"] = relationship(back_populates="profile")
     skills: Mapped[list["Skill"]] = relationship(

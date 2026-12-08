@@ -50,6 +50,9 @@ class JobSummaryOut(BaseModel):
     is_duplicate: bool
     duplicate_of_job_id: Optional[uuid.UUID] = None
     is_relevant: bool = True
+    match_score: Optional[float] = None
+    match_class: Optional[str] = None
+    scoring_mode: Optional[str] = None
 
 
 class JobDetailOut(JobSummaryOut):

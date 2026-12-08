@@ -32,6 +32,24 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/profile", tags=["profile"])
 
 
+def _rescore_existing_matches_safe(db: Session, user: User) -> None:
+    """Rescore jobs already matched for this user when their profile changes."""
+    from sqlalchemy import select
+    from app.models.job import Job, JobMatch
+    from app.services.matching_engine import score_jobs_for_user
+
+    try:
+        matched_jobs = db.scalars(
+            select(Job)
+            .join(JobMatch, JobMatch.job_id == Job.id)
+            .where(JobMatch.user_id == user.id, Job.is_active.is_(True), Job.expired_at.is_(None))
+        ).all()
+        if matched_jobs:
+            score_jobs_for_user(db, user, jobs=matched_jobs, force=False)
+    except Exception:
+        logger.warning("Automatic rescore after profile update failed", exc_info=True)
+
+
 @router.get("", response_model=ProfileOut)
 def get_profile(
     db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
@@ -51,6 +69,7 @@ def update_profile(
     apply_update(db, current_user, profile, payload)
     db.commit()
     db.refresh(profile)
+    _rescore_existing_matches_safe(db, current_user)
     return build_profile_out(db, current_user, profile)
 
 
@@ -113,6 +132,7 @@ def upload_resume(
         raise HTTPException(status_code=500, detail="Could not save the resume") from None
 
     db.refresh(profile)
+    _rescore_existing_matches_safe(db, current_user)
     return ResumeUploadResponse(
         profile=build_profile_out(db, current_user, profile),
         applied_fields=applied,

@@ -7,6 +7,7 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.companies import router as companies_router
 from app.api.routes.health import router as health_router
 from app.api.routes.jobs import router as jobs_router
+from app.api.routes.matches import router as matches_router
 from app.api.routes.profile import router as profile_router
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
@@ -33,5 +34,6 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(auth_router)
 app.include_router(profile_router)
+app.include_router(matches_router)
 app.include_router(jobs_router)
 app.include_router(companies_router)

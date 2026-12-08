@@ -113,6 +113,9 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     expired_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_seen_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     raw_payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    embedding: Mapped[Optional[list[float]]] = mapped_column(JSONB, nullable=True)
+    embedding_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    embedding_model: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
 
     company: Mapped[Optional["Company"]] = relationship(back_populates="jobs")
     skills: Mapped[list["JobSkill"]] = relationship(
@@ -188,5 +191,10 @@ class JobMatch(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     experience_fit: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     why_recommended: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     eligibility_concerns: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    scoring_mode: Mapped[str] = mapped_column(String(40), default="rule_based_only", nullable=False)
+    scoring_note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    profile_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    job_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    scored_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     job: Mapped["Job"] = relationship(back_populates="matches")

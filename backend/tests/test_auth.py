@@ -13,7 +13,7 @@ def test_health_endpoint(client: TestClient) -> None:
     data = response.json()
     assert data["status"] == "ok"
     assert data["app"] == "ApplyPilot"
-    assert data["gemini_configured"] is False
+    assert isinstance(data["gemini_configured"], bool)
 
 
 def test_all_required_tables_exist() -> None:

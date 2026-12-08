@@ -20,6 +20,9 @@ import {
   User,
 } from './lib/api';
 import ProfilePage from './ProfilePage';
+import DiscoverPage from './DiscoverPage';
+import CompaniesPage from './CompaniesPage';
+import MatchesPage from './MatchesPage';
 
 const TOKEN_STORAGE_KEY = 'applypilot_access_token';
 
@@ -34,7 +37,7 @@ export default function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_STORAGE_KEY));
   const [user, setUser] = useState<User | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [view, setView] = useState<'home' | 'profile'>('home');
+  const [view, setView] = useState<'home' | 'profile' | 'discover' | 'matches' | 'companies'>('home');
 
   const [isInitializing, setIsInitializing] = useState<boolean>(Boolean(token));
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -152,7 +155,7 @@ export default function App() {
             <div>
               <span className="text-lg font-semibold tracking-tight text-white">ApplyPilot</span>
               <span className="ml-2 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-2 py-0.5 text-[11px] font-medium text-indigo-300">
-                Phase 2
+                Phase 4
               </span>
             </div>
           </div>
@@ -160,7 +163,15 @@ export default function App() {
           <div className="flex items-center gap-3 text-xs text-slate-400">
             {user && (
               <nav className="flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0b1122] p-0.5">
-                {(['home', 'profile'] as const).map((item) => (
+                {(
+                  [
+                    ['home', 'Home'],
+                    ['profile', 'Profile'],
+                    ['discover', 'Discover Jobs'],
+                    ['matches', 'AI Matches'],
+                    ['companies', 'Companies'],
+                  ] as const
+                ).map(([item, label]) => (
                   <button
                     key={item}
                     type="button"
@@ -169,7 +180,7 @@ export default function App() {
                       view === item ? 'bg-indigo-600/90 text-white' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {item === 'home' ? 'Home' : 'Profile'}
+                    {label}
                   </button>
                 ))}
               </nav>
@@ -191,7 +202,7 @@ export default function App() {
 
       <main
         className={`relative z-10 mx-auto flex w-full max-w-5xl flex-1 justify-center px-4 py-10 sm:px-6 ${
-          user && view === 'profile' ? 'items-start' : 'items-center'
+          user && view !== 'home' ? 'items-start' : 'items-center'
         }`}
       >
         {isInitializing ? (
@@ -201,6 +212,12 @@ export default function App() {
           </div>
         ) : user && view === 'profile' && token ? (
           <ProfilePage token={token} />
+        ) : user && view === 'discover' && token ? (
+          <DiscoverPage token={token} onNavigateCompanies={() => setView('companies')} />
+        ) : user && view === 'matches' && token ? (
+          <MatchesPage token={token} />
+        ) : user && view === 'companies' && token ? (
+          <CompaniesPage token={token} />
         ) : user ? (
           <section className="w-full max-w-lg rounded-2xl border border-slate-800 bg-[#11192e]/90 p-6 sm:p-8 shadow-2xl backdrop-blur">
             <div className="flex items-start justify-between gap-4">
@@ -252,16 +269,25 @@ export default function App() {
             </div>
 
             <p className="mt-5 text-xs leading-relaxed text-slate-400">
-              Authentication, resume upload and the editable profile are active. Job discovery and
-              matching will be added in upcoming phases.
+              Authentication, resume upload, editable profile, job discovery connectors, and company
+              watchlist are active. Matching and tailoring will be added in upcoming phases.
             </p>
-            <button
-              type="button"
-              onClick={() => setView('profile')}
-              className="mt-4 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2.5 text-sm font-medium text-white transition hover:from-indigo-500 hover:to-blue-500 cursor-pointer"
-            >
-              Open profile
-            </button>
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setView('profile')}
+                className="rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2.5 text-sm font-medium text-white transition hover:from-indigo-500 hover:to-blue-500 cursor-pointer"
+              >
+                Open profile
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('discover')}
+                className="rounded-xl border border-indigo-400/40 bg-indigo-500/15 px-4 py-2.5 text-sm font-medium text-indigo-200 transition hover:bg-indigo-500/25 cursor-pointer"
+              >
+                Discover jobs
+              </button>
+            </div>
           </section>
         ) : (
           <section className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#11192e]/90 p-6 sm:p-8 shadow-2xl backdrop-blur">
