@@ -49,6 +49,11 @@ def make_user(client: TestClient, email: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {resp.json()['access_token']}"}
 
 
+def user_id_for(client: TestClient, headers: dict[str, str]):
+    import uuid
+    return uuid.UUID(client.get("/api/auth/me", headers=headers).json()["id"])
+
+
 def upload(client, headers, name, data, mime="application/octet-stream"):
     return client.post("/api/profile/resume", headers=headers, files={"file": (name, data, mime)})
 
@@ -128,9 +133,10 @@ def test_skill_matching_has_strict_boundaries():
 )
 def test_upload_rejects_wrong_or_fake_files(client, db_session, name, data, expected):
     headers = make_user(client, f"val-{name}-{len(data)}@example.com")
+    uid = user_id_for(client, headers)
     resp = upload(client, headers, name, data)
     assert resp.status_code == expected, resp.text
-    assert db_session.scalar(select(Resume)) is None
+    assert db_session.scalar(select(Resume).where(Resume.user_id == uid)) is None
     assert not Path(get_settings().upload_dir).exists()  # nothing stored
 
 
@@ -216,7 +222,8 @@ def test_upload_verifies_only_skills_found_in_resume(client, db_session):
     assert profile["resume"]["filename"] == "resume.pdf"
     assert body["extracted_counts"]["projects"] == 2
 
-    row = db_session.scalar(select(Resume))
+    uid = user_id_for(client, headers)
+    row = db_session.scalar(select(Resume).where(Resume.user_id == uid))
     assert row.parsed_data["email"] == "riya.testcase@example.com"
     stored = Path(get_settings().upload_dir) / row.storage_path
     assert stored.read_bytes() == PDF_BYTES
@@ -233,7 +240,8 @@ def test_stored_filename_is_server_generated_inside_user_directory(client, db_se
     headers = make_user(client, "path@example.com")
     resp = upload(client, headers, "../../evil name.pdf", PDF_BYTES, PDF_MIME)
     assert resp.status_code == 201
-    row = db_session.scalar(select(Resume))
+    uid = user_id_for(client, headers)
+    row = db_session.scalar(select(Resume).where(Resume.user_id == uid))
     assert row.original_filename == "evil name.pdf"
     assert "evil" not in row.storage_path and ".." not in row.storage_path
     assert row.storage_path.startswith(str(row.user_id) + "/")
@@ -336,10 +344,16 @@ def test_users_cannot_see_or_modify_each_others_data(client, db_session):
     assert alice["resume"]["filename"] == "alice.pdf"
 
     upload(client, b, "bob.docx", DOCX_BYTES, DOCX_MIME)
-    owners = {r.original_filename: r.user_id for r in db_session.scalars(select(Resume))}
-    assert owners["alice.pdf"] != owners["bob.docx"]
-    skill_owner_ids = {s.user_id for s in db_session.scalars(select(Skill))}
-    assert len(skill_owner_ids) == 2
+    a_id, b_id = user_id_for(client, a), user_id_for(client, b)
+    owners = {
+        r.original_filename: r.user_id
+        for r in db_session.scalars(select(Resume).where(Resume.user_id.in_([a_id, b_id])))
+    }
+    assert owners["alice.pdf"] == a_id and owners["bob.docx"] == b_id
+    skill_owner_ids = {
+        s.user_id for s in db_session.scalars(select(Skill).where(Skill.user_id.in_([a_id, b_id])))
+    }
+    assert skill_owner_ids == {a_id, b_id}
     root = Path(get_settings().upload_dir)
     assert {p.name for p in root.iterdir()} == {str(owners["alice.pdf"]), str(owners["bob.docx"])}
 
@@ -433,3 +447,65 @@ def test_upload_rate_limit_is_enforced(client):
     codes = [upload(client, headers, "x.txt", b"nope").status_code for _ in range(12)]
     assert 429 in codes
     limiter.reset()
+
+
+def test_projects_handle_wrapped_bullets_dates_and_unlabeled_tech_stack():
+    text = "\n".join(
+        [
+            "Alex Sample",
+            "alex@example.com",
+            "PROJECTS",
+            "Broke But Thriving – Personal Finance Management System",
+            "Feb 2026 – Apr 2026",
+            "React.js, FastAPI, Python, SQL, Llama 3, Machine Learning",
+            "• Built a multi-model ML system using LSTM, MLP, Gradient Boosting, and Linear models to predict future expenditure and",
+            "classify high-spending risk.",
+            "• Integrated an AI Copilot using Llama 3 with function-calling to enable real-time expense logging, financial simulations, and",
+            "personalized recommendations.",
+            "PawRescue – Android Mobile Application",
+            "Aug 2025 – Nov 2025",
+            "Java, Android Studio, XML, SQLite, Google Maps API",
+            "• Developed an Android app enabling users to report injured or stray animals. Implemented animal report submission with image upload,",
+            "location tagging, and status tracking.",
+        ]
+    )
+    parsed = parse_resume(text)
+    projects = parsed["projects"]
+    assert len(projects) == 2
+    assert projects[0]["name"] == "Broke But Thriving – Personal Finance Management System"
+    assert projects[0]["technologies"] == [
+        "React.js", "FastAPI", "Python", "SQL", "Llama 3", "Machine Learning"
+    ]
+    assert "Feb 2026" not in projects[0]["description"]
+    assert "classify high-spending risk." in projects[0]["description"]
+    assert "personalized recommendations." in projects[0]["description"]
+
+    assert projects[1]["name"] == "PawRescue – Android Mobile Application"
+    assert projects[1]["technologies"] == [
+        "Java", "Android Studio", "XML", "SQLite", "Google Maps API"
+    ]
+    assert "Aug 2025" not in projects[1]["description"]
+    assert "location tagging, and status tracking." in projects[1]["description"]
+
+
+def test_resume_upload_overwrite_replaces_existing_projects(client):
+    headers = make_user(client, "overwrite@example.com")
+    client.put(
+        "/api/profile",
+        headers=headers,
+        json={"projects": [{"name": "Old Broken Project", "description": "stale", "technologies": [], "url": ""}]},
+    )
+    # Default upload keeps existing projects
+    resp_keep = upload(client, headers, "resume.pdf", PDF_BYTES, PDF_MIME)
+    assert resp_keep.status_code == 201
+    assert resp_keep.json()["profile"]["projects"][0]["name"] == "Old Broken Project"
+
+    # overwrite=true replaces them with the newly extracted projects
+    resp_over = client.post(
+        "/api/profile/resume?overwrite=true",
+        headers=headers,
+        files={"file": ("resume.pdf", PDF_BYTES, PDF_MIME)},
+    )
+    assert resp_over.status_code == 201
+    assert [p["name"] for p in resp_over.json()["profile"]["projects"]] == ["Campus Helper", "Expense Tracker"]
+

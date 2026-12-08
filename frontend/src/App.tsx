@@ -152,7 +152,7 @@ export default function App() {
             <div>
               <span className="text-lg font-semibold tracking-tight text-white">ApplyPilot</span>
               <span className="ml-2 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-2 py-0.5 text-[11px] font-medium text-indigo-300">
-                Phase 1
+                Phase 2
               </span>
             </div>
           </div>

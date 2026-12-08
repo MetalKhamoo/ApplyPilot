@@ -146,26 +146,31 @@ def build_profile_out(db: Session, user: User, profile: CandidateProfile) -> Pro
 
 
 def apply_resume(
-    db: Session, user: User, profile: CandidateProfile, resume: Resume, parsed: dict[str, Any]
+    db: Session,
+    user: User,
+    profile: CandidateProfile,
+    resume: Resume,
+    parsed: dict[str, Any],
+    overwrite: bool = False,
 ) -> tuple[list[str], list[str]]:
     """Merge extraction into the profile without inventing anything. Returns (applied_fields, verified_skills)."""
     applied: list[str] = []
 
     for field, key in (("full_name", "name"), ("email", "email"), ("phone", "phone"), ("summary", "summary")):
-        if parsed.get(key) and not getattr(profile, field):
+        if parsed.get(key) and (overwrite or not getattr(profile, field)):
             setattr(profile, field, str(parsed[key])[:2000])
             applied.append(field)
 
     links = dict(profile.links or {})
     for name, url in (parsed.get("links") or {}).items():
-        if name not in links:
+        if overwrite or name not in links:
             links[name] = url
             if "links" not in applied:
                 applied.append("links")
     profile.links = links
 
     education = _items(EducationItem, parsed.get("education"))
-    if education and (profile.is_seeded or not profile.education):
+    if education and (overwrite or profile.is_seeded or not profile.education):
         profile.education = education
         first = education[0]
         profile.degree = first["degree"] or profile.degree
@@ -180,11 +185,11 @@ def apply_resume(
         ("certifications", CertificationItem),
     ):
         items = _items(model, parsed.get(field))
-        if items and not getattr(profile, field):
+        if items and (overwrite or not getattr(profile, field)):
             setattr(profile, field, items)
             applied.append(field)
     achievements = [a for a in parsed.get("achievements") or [] if isinstance(a, str) and a.strip()]
-    if achievements and not profile.achievements:
+    if achievements and (overwrite or not profile.achievements):
         profile.achievements = achievements[:30]
         applied.append("achievements")
 

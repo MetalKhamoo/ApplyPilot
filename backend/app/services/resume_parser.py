@@ -130,7 +130,7 @@ SECTION_ALIASES: dict[str, str] = {
     "positions of responsibility": "other", "declaration": "other",
 }
 
-BULLET_RE = re.compile(r"^\s*(?:[-•*●▪◦‣·–—]|\d+[.)])\s+")
+BULLET_RE = re.compile(r"^\s*(?:[-•*●▪◦‣·–—\uf0b7\u2023\u25e6\u25a0\u27a2]|\d+[.)])\s+")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 PHONE_RE = re.compile(r"(?<![\d])(\+?\d[\d\s().-]{8,17}\d)(?![\d])")
 URL_RE = re.compile(r"(?:https?://)?(?:www\.)?((?:linkedin\.com/in|github\.com)/[A-Za-z0-9_\-./]+)", re.IGNORECASE)
@@ -188,8 +188,83 @@ def split_sections(text: str) -> tuple[list[str], dict[str, list[str]]]:
     return header, sections
 
 
-def _blocks(lines: list[str]) -> list[list[str]]:
+_TECH_HINT_RE = re.compile(
+    r"\b(?:api|apis|sdk|ml|ai|llm|llama|android|ios|sqlite|xml|json|jwt|oauth|firebase|supabase|"
+    r"prisma|vite|webpack|flutter|swift|dart|opencv|nlp|lstm|mlp|cnn|bert|gpt|gemini|openai|"
+    r"langchain|streamlit|gradio|spark|hadoop|kafka|nginx|websocket|bootstrap|jest|pytest|"
+    r"playwright|selenium|cypress|terraform|jenkins|vercel|netlify|heroku|render|google maps|"
+    r"android studio|scikit|pandas|numpy|pytorch|tensorflow)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_tech_stack_line(line: str) -> bool:
+    """Detect an unlabeled comma/pipe-separated tech stack line (e.g. 'React.js, FastAPI, Python')."""
+    cleaned = _tidy(DATE_RANGE_RE.sub("", line))
+    if not cleaned or cleaned.endswith(".") or len(cleaned) > 180:
+        return False
+    tokens = [t.strip() for t in re.split(r"[,|•·]", cleaned) if t.strip()]
+    if len(tokens) < 2 or len(tokens) > 15:
+        return False
+    if any(len(t) > 35 or len(t.split()) > 4 for t in tokens):
+        return False
+    # Reject lines that read like sentence clauses
+    if re.search(r"\b(?:built|developed|implemented|created|designed|integrated|enabling|using|that|which|with)\b", cleaned, re.IGNORECASE):
+        return False
+    return any(
+        _TECH_HINT_RE.search(t) or any(skill_in_text(s, t) for s in SKILL_PATTERNS)
+        for t in tokens
+    )
+
+
+def _looks_like_entry_header(cur: str, prev: str, nxt: str, nxt_is_bullet: bool) -> bool:
+    """Decide whether a non-bullet line after a bullet starts a new entry vs wraps the bullet."""
+    if not cur:
+        return False
+    if DATE_RANGE_RE.search(cur) or (nxt and DATE_RANGE_RE.search(nxt)):
+        return True
+    if cur[0].islower():
+        return False
+    if not prev.rstrip().endswith((".", "!", "?")):
+        return False
+    if cur.endswith("."):
+        return False
+    if re.search(r"\s+(?:\||–|—|-|at|@)\s+", cur):
+        return True
+    if nxt and (_is_tech_stack_line(nxt) or nxt_is_bullet) and len(cur) <= 90:
+        return True
+    return False
+
+
+def _merge_wrapped_bullets(lines: list[str]) -> list[str]:
+    """Re-join PDF-wrapped continuation lines onto the bullet they belong to."""
+    out: list[str] = []
+    in_bullet = False
+    for i, raw in enumerate(lines):
+        if not raw.strip():
+            out.append(raw)
+            in_bullet = False
+            continue
+        if BULLET_RE.match(raw):
+            out.append(raw)
+            in_bullet = True
+            continue
+        if in_bullet and out:
+            cur = _clean(raw)
+            nxt_raw = next((l for l in lines[i + 1:] if l.strip()), "")
+            nxt = _clean(nxt_raw)
+            if not _looks_like_entry_header(cur, out[-1], nxt, bool(BULLET_RE.match(nxt_raw))):
+                out[-1] = f"{out[-1].rstrip()} {cur}"
+                continue
+        out.append(raw)
+        in_bullet = False
+    return out
+
+
+def _blocks(lines: list[str], merge_bullets: bool = False) -> list[list[str]]:
     """Group lines into entries: blank-line separated, else a new non-bullet line after bullets."""
+    if merge_bullets:
+        lines = _merge_wrapped_bullets(lines)
     blocks: list[list[str]] = []
     cur: list[str] = []
     prev_bullet = False
@@ -298,7 +373,7 @@ def parse_education(lines: list[str]) -> list[dict[str, Any]]:
 
 def parse_experience(lines: list[str]) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
-    for block in _blocks(lines):
+    for block in _blocks(lines, merge_bullets=True):
         non_bullets = [l for l in block if not BULLET_RE.match(l)]
         bullets = [_strip_bullet(l) for l in block if BULLET_RE.match(l)]
         if not non_bullets:
@@ -325,7 +400,7 @@ def parse_experience(lines: list[str]) -> list[dict[str, Any]]:
 
 def parse_projects(lines: list[str]) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
-    for block in _blocks(lines):
+    for block in _blocks(lines, merge_bullets=True):
         non_bullets = [_clean(l) for l in block if not BULLET_RE.match(l)]
         bullets = [_strip_bullet(l) for l in block if BULLET_RE.match(l)]
         if not non_bullets:
@@ -334,22 +409,49 @@ def parse_projects(lines: list[str]) -> list[dict[str, Any]]:
         name, techs = header, []
         if "|" in header:
             name, _, tail = header.partition("|")
-            techs = [t.strip() for t in re.split(r"[,/]", tail) if t.strip()]
+            tail_clean = _tidy(DATE_RANGE_RE.sub("", tail))
+            if tail_clean:
+                techs = [t.strip() for t in re.split(r"[,/]", tail_clean) if t.strip()]
         elif re.search(r"\((?:[^)]*[,/][^)]*)\)\s*$", header):
             name = re.sub(r"\s*\(.*\)\s*$", "", header)
             techs = [t.strip() for t in re.split(r"[,/]", header[header.rfind("(") + 1:].rstrip(")")) if t.strip()]
-        desc_lines = non_bullets[1:] + bullets
-        for line in list(desc_lines):
+        name = _tidy(DATE_RANGE_RE.sub("", name))
+
+        desc_lines: list[str] = []
+        for line in non_bullets[1:]:
             tech_match = re.match(r"(?:tech(?:nologies)?|tech stack|built with|tools)\s*[:\-]\s*(.+)", line, re.IGNORECASE)
             if tech_match:
                 techs += [t.strip() for t in re.split(r"[,/|]", tech_match.group(1)) if t.strip()]
-                desc_lines.remove(line)
+                continue
+            without_date = _tidy(DATE_RANGE_RE.sub("", line))
+            if not without_date:
+                continue  # standalone date range line (e.g. "Feb 2026 – Apr 2026")
+            if _is_tech_stack_line(without_date):
+                techs += [t.strip() for t in re.split(r"[,|•·]", without_date) if t.strip()]
+                continue
+            desc_lines.append(line)
+
+        for line in bullets:
+            tech_match = re.match(r"(?:tech(?:nologies)?|tech stack|built with|tools)\s*[:\-]\s*(.+)", line, re.IGNORECASE)
+            if tech_match:
+                techs += [t.strip() for t in re.split(r"[,/|]", tech_match.group(1)) if t.strip()]
+            else:
+                desc_lines.append(line)
+
+        # Deduplicate technologies while preserving order
+        seen_tech: set[str] = set()
+        unique_techs: list[str] = []
+        for t in techs:
+            if t and t.lower() not in seen_tech:
+                seen_tech.add(t.lower())
+                unique_techs.append(t)
+
         url_match = re.search(r"https?://\S+", " ".join(block))
         entries.append(
             {
                 "name": name.strip(" -–—:"),
                 "description": " ".join(desc_lines)[:1500],
-                "technologies": techs[:20],
+                "technologies": unique_techs[:20],
                 "url": url_match.group(0).rstrip(".,)") if url_match else "",
             }
         )

@@ -59,6 +59,7 @@ def update_profile(
 def upload_resume(
     request: Request,
     file: UploadFile = File(...),
+    overwrite: bool = False,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ResumeUploadResponse:
@@ -103,7 +104,7 @@ def upload_resume(
         )
         db.add(resume)
         db.flush()
-        applied, verified = apply_resume(db, current_user, profile, resume, parsed)
+        applied, verified = apply_resume(db, current_user, profile, resume, parsed, overwrite=overwrite)
         db.commit()
     except Exception:
         db.rollback()

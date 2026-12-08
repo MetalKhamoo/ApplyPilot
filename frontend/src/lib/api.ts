@@ -134,11 +134,12 @@ export function saveProfile(token: string, payload: ProfileUpdate): Promise<Prof
   });
 }
 
-export function uploadResume(token: string, file: File): Promise<ResumeUploadResult> {
+export function uploadResume(token: string, file: File, overwrite = false): Promise<ResumeUploadResult> {
   const form = new FormData();
   form.append('file', file);
   // No Content-Type header: the browser sets the multipart boundary.
-  return request<ResumeUploadResult>('/api/profile/resume', {
+  const query = overwrite ? '?overwrite=true' : '';
+  return request<ResumeUploadResult>(`/api/profile/resume${query}`, {
     method: 'POST',
     headers: authHeader(token),
     body: form,

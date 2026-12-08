@@ -59,6 +59,7 @@ export default function ProfilePage({ token }: ProfilePageProps) {
 
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [overwriteOnUpload, setOverwriteOnUpload] = useState(false);
   const [dirty, setDirty] = useState(false);
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -79,6 +80,7 @@ export default function ProfilePage({ token }: ProfilePageProps) {
     try {
       const data = await fetchProfile(token);
       setProfile(data);
+      setOverwriteOnUpload(Boolean(data.resume));
       setDirty(false);
     } catch (err) {
       setLoadError(err instanceof ApiError ? err.message : 'Failed to load profile.');
@@ -145,9 +147,10 @@ export default function ProfilePage({ token }: ProfilePageProps) {
     setUploadSummary(null);
 
     try {
-      const result = await uploadResume(token, file);
+      const result = await uploadResume(token, file, overwriteOnUpload);
       setProfile(result.profile);
       setUploadSummary(result);
+      setOverwriteOnUpload(true);
       setDirty(false);
       setSuccessMsg(`Resume "${result.profile.resume?.filename ?? file.name}" uploaded and parsed.`);
     } catch (err) {
@@ -329,7 +332,16 @@ export default function ProfilePage({ token }: ProfilePageProps) {
             )}
           </div>
 
-          <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={overwriteOnUpload}
+                onChange={(e) => setOverwriteOnUpload(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-600 bg-[#0b1122] accent-indigo-500"
+              />
+              Overwrite existing sections
+            </label>
             <input
               ref={fileInputRef}
               type="file"
