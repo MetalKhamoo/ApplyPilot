@@ -103,6 +103,8 @@ class SourceIntegration(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     last_run_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_success_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     total_runs: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    success_runs: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     failed_runs: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     reliability_score: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
     config: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)

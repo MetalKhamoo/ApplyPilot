@@ -93,11 +93,11 @@ tests/test_schema.py::test_jobs_unique_constraint_on_source_and_source_job_id PA
 ```
 
 ## What Needs Credentials
-- `GEMINI_API_KEY`: not set. `/api/health` and `/api/profile` report `gemini_configured: false` / `"Not configured (rule-based extraction only)"`. To enable optional Gemini resume refinement: set `GEMINI_API_KEY` in `.env` and restart the backend.
+- `GEMINI_API_KEY`: **set and verified** (`backend/scripts/check_gemini.py` returned `OK` using `gemini-3.5-flash-lite`).
 - Adzuna keys, Gmail OAuth: not needed until Phases 3 and 8.
 
 ## Not Verified / Incomplete
-- **Live Gemini refinement**: not verified because `GEMINI_API_KEY` is not set (only tested with a dev/test mock in `test_profile.py`).
+- **Live Gemini resume refinement end-to-end**: `GEMINI_API_KEY` connectivity is verified (`OK` via `backend/scripts/check_gemini.py`), though live Gemini resume refinement through `POST /api/profile/resume` has only been tested with a dev/test mock in `test_profile.py`.
 - **Automated browser-agent UI verification**: blocked because Chrome remote debugging is not enabled (`ENOENT: ...\Google\Chrome\User Data\DevToolsActivePort`). Edit/save and error states are verified by backend automated tests (`test_profile.py`) and TypeScript/Vite build, not yet by an automated browser run.
 - **No frontend automated tests.**
 - **`.env` uses a development JWT secret**; replace it before any real deployment.

@@ -53,6 +53,8 @@ class CompanyWatchlist(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     ats_provider: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     board_slug: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    category: Mapped[str] = mapped_column(String(50), default="other", nullable=False)
+    careers_url: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True, nullable=False)
     priority: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     last_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -100,6 +102,13 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
     )
     dedup_hash: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
+    is_duplicate: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
+    duplicate_of_job_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("jobs.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True, nullable=False)
     expired_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_seen_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
