@@ -36,7 +36,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(url, {
     ...options,
     headers: {
-      'Content-Type': 'application/json',
+      ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       ...(options.headers ?? {}),
     },
   });
@@ -90,4 +90,57 @@ export function fetchCurrentUser(token: string): Promise<User> {
 
 export function fetchHealth(): Promise<HealthResponse> {
   return request<HealthResponse>('/api/health');
+}
+
+// ---------------------------------------------------------------- Profile (Phase 2)
+
+export interface EducationItem { degree: string; institution: string; start_year: number | null; end_year: number | null; gpa: string }
+export interface ExperienceItem { title: string; company: string; location: string; start_date: string; end_date: string; description: string[] }
+export interface ProjectItem { name: string; description: string; technologies: string[]; url: string }
+export interface CertificationItem { name: string; issuer: string; year: string }
+export interface SkillOut { id: string; name: string; verified: boolean; source: string }
+
+export interface Profile {
+  full_name: string; email: string; phone: string; headline: string; summary: string;
+  education: EducationItem[]; skills: SkillOut[]; projects: ProjectItem[];
+  experience: ExperienceItem[]; internships: ExperienceItem[]; certifications: CertificationItem[];
+  achievements: string[]; target_titles: string[]; preferred_locations: string[];
+  experience_level: string; links: Record<string, string>;
+  resume: { id: string; filename: string; mime_type: string | null; size_bytes: number | null; uploaded_at: string } | null;
+  llm: { configured: boolean; message: string };
+  is_seeded: boolean;
+}
+
+export type ProfileUpdate = Partial<Omit<Profile, 'skills' | 'resume' | 'llm' | 'links' | 'is_seeded'>> & {
+  skills?: { name: string }[];
+};
+
+export interface ResumeUploadResult {
+  profile: Profile; applied_fields: string[]; verified_skills: string[];
+  extracted_counts: Record<string, number>; llm_status: string;
+}
+
+const authHeader = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+export function fetchProfile(token: string): Promise<Profile> {
+  return request<Profile>('/api/profile', { headers: authHeader(token) });
+}
+
+export function saveProfile(token: string, payload: ProfileUpdate): Promise<Profile> {
+  return request<Profile>('/api/profile', {
+    method: 'PUT',
+    headers: authHeader(token),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function uploadResume(token: string, file: File): Promise<ResumeUploadResult> {
+  const form = new FormData();
+  form.append('file', file);
+  // No Content-Type header: the browser sets the multipart boundary.
+  return request<ResumeUploadResult>('/api/profile/resume', {
+    method: 'POST',
+    headers: authHeader(token),
+    body: form,
+  });
 }

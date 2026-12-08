@@ -19,6 +19,7 @@ import {
   registerUser,
   User,
 } from './lib/api';
+import ProfilePage from './ProfilePage';
 
 const TOKEN_STORAGE_KEY = 'applypilot_access_token';
 
@@ -33,6 +34,7 @@ export default function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_STORAGE_KEY));
   const [user, setUser] = useState<User | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [view, setView] = useState<'home' | 'profile'>('home');
 
   const [isInitializing, setIsInitializing] = useState<boolean>(Boolean(token));
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -122,6 +124,7 @@ export default function App() {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setToken(null);
     setUser(null);
+    setView('home');
     setStatusMessage('Signed out.');
     setErrorMessage(null);
   }
@@ -155,6 +158,22 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-3 text-xs text-slate-400">
+            {user && (
+              <nav className="flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0b1122] p-0.5">
+                {(['home', 'profile'] as const).map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => setView(item)}
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                      view === item ? 'bg-indigo-600/90 text-white' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {item === 'home' ? 'Home' : 'Profile'}
+                  </button>
+                ))}
+              </nav>
+            )}
             {health ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
@@ -170,12 +189,18 @@ export default function App() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-4 py-10 sm:px-6">
+      <main
+        className={`relative z-10 mx-auto flex w-full max-w-5xl flex-1 justify-center px-4 py-10 sm:px-6 ${
+          user && view === 'profile' ? 'items-start' : 'items-center'
+        }`}
+      >
         {isInitializing ? (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-slate-800 bg-[#11192e]/90 p-8 shadow-2xl">
             <Loader2 className="h-7 w-7 animate-spin text-indigo-400" />
             <p className="text-sm text-slate-300">Verifying session...</p>
           </div>
+        ) : user && view === 'profile' && token ? (
+          <ProfilePage token={token} />
         ) : user ? (
           <section className="w-full max-w-lg rounded-2xl border border-slate-800 bg-[#11192e]/90 p-6 sm:p-8 shadow-2xl backdrop-blur">
             <div className="flex items-start justify-between gap-4">
@@ -185,7 +210,7 @@ export default function App() {
                 </div>
                 <div>
                   <h1 className="text-xl font-semibold text-white">Authenticated Session</h1>
-                  <p className="text-sm text-slate-400">Protected endpoint `/api/auth/me` verified</p>
+                  <p className="text-sm text-slate-400">Protected endpoint /api/auth/me verified</p>
                 </div>
               </div>
               <button
@@ -227,9 +252,16 @@ export default function App() {
             </div>
 
             <p className="mt-5 text-xs leading-relaxed text-slate-400">
-              Phase 1 authentication and PostgreSQL schema initialization are active. Profile setup,
-              resume parsing, and job discovery will be added in upcoming phases.
+              Authentication, resume upload and the editable profile are active. Job discovery and
+              matching will be added in upcoming phases.
             </p>
+            <button
+              type="button"
+              onClick={() => setView('profile')}
+              className="mt-4 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2.5 text-sm font-medium text-white transition hover:from-indigo-500 hover:to-blue-500 cursor-pointer"
+            >
+              Open profile
+            </button>
           </section>
         ) : (
           <section className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#11192e]/90 p-6 sm:p-8 shadow-2xl backdrop-blur">

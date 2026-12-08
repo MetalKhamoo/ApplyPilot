@@ -20,6 +20,9 @@ class CandidateProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
         nullable=False,
     )
+    full_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     headline: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     degree: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
@@ -34,6 +37,8 @@ class CandidateProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     education: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
     experience: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
     projects: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
+    internships: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
+    achievements: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
     certifications: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
     links: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     work_authorization: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
