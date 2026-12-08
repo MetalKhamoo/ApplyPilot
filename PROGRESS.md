@@ -25,6 +25,10 @@ Phase 4: Matching engine and AI Matches page. **Complete.** Phase 5 has not been
   - `npm run build` (`tsc -b && vite build`) passes cleanly (`dist/assets/index-CBPNEIbo.js` 314.64 kB).
 - **Automated Tests**: **65 passed, 5 skipped** in default suite against real PostgreSQL, plus **1/1 live Gemini embedding smoke test passed** (`RUN_LIVE_GEMINI_TESTS=1`).
 
+## Semantic Scoring Verification (Real API vs. Mocks)
+- **Real Gemini Embedding API (`gemini-embedding-001`, 768-dim):** **Verified live** via `RUN_LIVE_GEMINI_TESTS=1 pytest tests/test_matches.py -k test_live_gemini_embedding_smoke` (`1 passed in 1.30s` using `GEMINI_API_KEY` from `.env`, returning a real 768-dimension embedding vector).
+- **Full hybrid `POST /api/matches/rescore` pipeline (DB caching, 429 retry, cosine similarity blending, user isolation):** Tested in the automated suite using **TEST/MOCK ONLY** embeddings (`test_embedding_cache_reuse_and_user_isolation`, `test_embed_texts_retries_on_429_rate_limit_mocked`). A full live `POST /api/matches/rescore` batch over the 131 discovered jobs has not been run yet (left for the user to trigger in the UI).
+
 ## Test Output (backend, run 2026-12-08)
 ```
 ============================= test session starts =============================
@@ -68,7 +72,7 @@ tests/test_matches.py::test_rule_based_fallback_when_key_missing_and_expired_exc
 tests/test_matches.py::test_embedding_cache_reuse_and_user_isolation PASSED [ 42%]
 tests/test_matches.py::test_live_gemini_embedding_smoke SKIPPED (Liv...) [ 44%]
 ... (all 37 test_profile.py tests + test_schema.py PASSED) ...
-======================== 65 passed, 5 skipped in 9.75s ========================
+======================== 65 passed, 5 skipped in 9.82s ========================
 
 Live Gemini embedding smoke test (RUN_LIVE_GEMINI_TESTS=1):
 tests/test_matches.py::test_live_gemini_embedding_smoke PASSED           [100%]
@@ -81,7 +85,8 @@ tests/test_matches.py::test_live_gemini_embedding_smoke PASSED           [100%]
 - Gmail OAuth: not needed until Phase 8.
 
 ## Not Verified / Incomplete
-- **AI Matches UI in a real browser**: `npm run build` passed and live servers are running (`http://127.0.0.1:5173/`), but the AI Matches page has not yet been clicked through in a real browser.
+- **Automated browser-agent verification (AI Matches page)**: blocked because Chrome remote debugging is not enabled (`DevToolsActivePort` missing). `npm run build` passed and live servers are running (`http://127.0.0.1:5173/`).
+- **Full live batch `POST /api/matches/rescore`** against all 131 real jobs using live Gemini embeddings has not been triggered yet (left for the user).
 - **Live Lever & Adzuna fetches**: still mock-only until a Lever board is added or Adzuna keys are set.
 - **No frontend automated tests.**
 - Phases 5–9 not started: tailoring, approval queue, Playwright submission, scheduler/Gmail/analytics, polish.
